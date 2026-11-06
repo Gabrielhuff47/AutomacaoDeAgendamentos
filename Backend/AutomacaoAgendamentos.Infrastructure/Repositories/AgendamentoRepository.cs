@@ -10,7 +10,7 @@ public class AgendamentoRepository(AgendaDbContext context) : IAgendamentoReposi
 {
     private const int cancelado = (int)TipoSituacao.CANCELADO;
     private const int remarcado = (int)TipoSituacao.REMARCADO;
-    
+
     public async Task<AgendamentoEntity> CriarAgendamento(AgendamentoEntity agendamento)
     {
         context.AGENDAMENTO.Add(agendamento);
@@ -37,7 +37,6 @@ public class AgendamentoRepository(AgendaDbContext context) : IAgendamentoReposi
     /// </summary>
     public async Task<bool> ExisteConflitoHorario(int idProfissional, DateOnly data, TimeSpan horaInicio, TimeSpan horaFim, CancellationToken ct = default)
     {
-        
         var existeConflito = await context.AGENDAMENTO
             .AnyAsync(a =>
                 a.IdProfissional == idProfissional &&
@@ -46,7 +45,20 @@ public class AgendamentoRepository(AgendaDbContext context) : IAgendamentoReposi
                 a.IdSituacao != remarcado &&
                 a.HoraInicio < horaFim &&
                 a.HoraFim > horaInicio, ct);
-        
+
         return existeConflito;
+    }
+
+    /// <summary>
+    /// Marca o agendamento original como REMARCADO e cria o novo agendamento.
+    /// As duas operações são gravadas no mesmo SaveChanges, ou seja, numa única transação:
+    /// ou as duas acontecem, ou nenhuma.
+    /// </summary>
+    public async Task<AgendamentoEntity> RemarcarAgendamento(AgendamentoEntity agendamentoOriginal, AgendamentoEntity novoAgendamento, CancellationToken ct = default)
+    {
+        context.AGENDAMENTO.Update(agendamentoOriginal);
+        context.AGENDAMENTO.Add(novoAgendamento);
+        await context.SaveChangesAsync(ct);
+        return novoAgendamento;
     }
 }

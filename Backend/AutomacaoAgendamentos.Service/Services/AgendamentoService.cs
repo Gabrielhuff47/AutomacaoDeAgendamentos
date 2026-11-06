@@ -13,42 +13,17 @@ public class AgendamentoService(
 {
     public async Task<Result<AgendamentoEntity>> CriarAgendamento(AgendamentoEntity agendamentoEntity, CancellationToken ct = default)
     {
-        var servico = await servicoRepository.ObterPorId(agendamentoEntity.IdServico, ct);
-
-        if (servico is null)
-            return Result<AgendamentoEntity>.Falha("Serviço não encontrado.", TipoErro.NaoEncontrado);
-
-        if (servico.IdProfissional != agendamentoEntity.IdProfissional)
-            return Result<AgendamentoEntity>.Falha("O serviço informado não pertence a este profissional.", TipoErro.RegraDeNegocio);
-        
-        
-        var inicioAgendamento = agendamentoEntity.Data.ToDateTime(TimeOnly.FromTimeSpan(agendamentoEntity.HoraInicio));
-        if (inicioAgendamento < DateTime.Now)
-            return Result<AgendamentoEntity>.Falha("Não é possível agendar em uma data/horário que já passou.", TipoErro.RegraDeNegocio);
-        
-        var horaFim = CalculaHoraFim(agendamentoEntity.HoraInicio, servico.Duracao);
-        
-        var dentroDoExpediente = await agendaRepository.HorarioDentroDoExpediente(
+        var validacao = await ValidarHorarioDisponivel(
             agendamentoEntity.IdProfissional,
-            agendamentoEntity.Data.DayOfWeek,
-            agendamentoEntity.HoraInicio,
-            horaFim,
-            ct);
-
-        if (!dentroDoExpediente)
-            return Result<AgendamentoEntity>.Falha("Horário fora do expediente do profissional.", TipoErro.Conflito);
-        
-        var existeConflito = await agendamentoRepository.ExisteConflitoHorario(
-            agendamentoEntity.IdProfissional,
+            agendamentoEntity.IdServico,
             agendamentoEntity.Data,
             agendamentoEntity.HoraInicio,
-            horaFim,
             ct);
 
-        if (existeConflito)
-            return Result<AgendamentoEntity>.Falha("Falha no agendamento, horário indisponível.", TipoErro.Conflito);
+        if (!validacao.Sucesso)
+            return Result<AgendamentoEntity>.Falha(validacao.Mensagem, validacao.TipoErro);
 
-        agendamentoEntity.HoraFim = horaFim;
+        agendamentoEntity.HoraFim = validacao.Dados;
         agendamentoEntity.IdSituacao = (int)TipoSituacao.AGENDADO;
 
         var agendamentoCriado = await agendamentoRepository.CriarAgendamento(agendamentoEntity);
@@ -66,22 +41,138 @@ public class AgendamentoService(
 
     public async Task<Result<AgendamentoEntity>> AlterarSituacaoAgendamento(int idAgendamento, int idSituacao, string usuario, CancellationToken ct = default)
     {
+        if (!Enum.IsDefined(typeof(TipoSituacao), idSituacao))
+            return Result<AgendamentoEntity>.Falha("Situação inválida.");
+
+        if (idSituacao == (int)TipoSituacao.REMARCADO)
+            return Result<AgendamentoEntity>.Falha(
+                "Para remarcar, utilize o endpoint de remarcação informando a nova data e horário.",
+                TipoErro.RegraDeNegocio);
+
         var agendamento = await agendamentoRepository.ObterAgendamentoPorId(idAgendamento, ct);
 
-        if(agendamento is null)
-            return Result<AgendamentoEntity>.Falha("AgendamentoNaoEncontrado.", TipoErro.NaoEncontrado);
+        if (agendamento is null)
+            return Result<AgendamentoEntity>.Falha("Agendamento não encontrado.", TipoErro.NaoEncontrado);
 
-        if (agendamento.IdSituacao == (int)TipoSituacao.FINALIZADO || agendamento.IdSituacao == (int)TipoSituacao.CANCELADO)
-            return Result<AgendamentoEntity>.Falha("Agendamento já está cancelado ou concluído.");
+        if (!EstaAtivo(agendamento))
+            return Result<AgendamentoEntity>.Falha(
+                "Agendamento já está cancelado, finalizado ou remarcado.",
+                TipoErro.RegraDeNegocio);
 
         agendamento.IdSituacao = idSituacao;
         agendamento.UsuarioAtualizacao = usuario;
+        agendamento.DataAtualizacao = DateTime.Now;
 
         await agendamentoRepository.AlterarSituacaoAgendamento(agendamento, ct);
         return Result<AgendamentoEntity>.Ok(agendamento);
-
     }
-    
+
+    /// <summary>
+    /// Remarca um agendamento: o original passa para a situação REMARCADO (mantendo o histórico)
+    /// e um novo agendamento é criado com a nova data/horário, para o mesmo cliente, profissional e serviço.
+    /// O novo horário passa pelas mesmas validações da criação (data passada, expediente e conflito).
+    /// </summary>
+    public async Task<Result<AgendamentoEntity>> RemarcarAgendamento(int idAgendamento, DateOnly novaData, TimeSpan novaHoraInicio, string usuario, CancellationToken ct = default)
+    {
+        var agendamentoOriginal = await agendamentoRepository.ObterAgendamentoPorId(idAgendamento, ct);
+
+        if (agendamentoOriginal is null)
+            return Result<AgendamentoEntity>.Falha("Agendamento não encontrado.", TipoErro.NaoEncontrado);
+
+        if (!EstaAtivo(agendamentoOriginal))
+            return Result<AgendamentoEntity>.Falha(
+                "Só é possível remarcar agendamentos que estão agendados ou confirmados.",
+                TipoErro.RegraDeNegocio);
+
+        if (agendamentoOriginal.Data == novaData && agendamentoOriginal.HoraInicio == novaHoraInicio)
+            return Result<AgendamentoEntity>.Falha(
+                "A nova data e horário são iguais aos do agendamento atual.",
+                TipoErro.RegraDeNegocio);
+
+        var validacao = await ValidarHorarioDisponivel(
+            agendamentoOriginal.IdProfissional,
+            agendamentoOriginal.IdServico,
+            novaData,
+            novaHoraInicio,
+            ct);
+
+        if (!validacao.Sucesso)
+            return Result<AgendamentoEntity>.Falha(validacao.Mensagem, validacao.TipoErro);
+
+        agendamentoOriginal.IdSituacao = (int)TipoSituacao.REMARCADO;
+        agendamentoOriginal.UsuarioAtualizacao = usuario;
+        agendamentoOriginal.DataAtualizacao = DateTime.Now;
+
+        var novoAgendamento = new AgendamentoEntity
+        {
+            IdProfissional = agendamentoOriginal.IdProfissional,
+            IdServico = agendamentoOriginal.IdServico,
+            IdCliente = agendamentoOriginal.IdCliente,
+            NomeCliente = agendamentoOriginal.NomeCliente,
+            TelefoneCliente = agendamentoOriginal.TelefoneCliente,
+            Data = novaData,
+            HoraInicio = novaHoraInicio,
+            HoraFim = validacao.Dados,
+            IdSituacao = (int)TipoSituacao.AGENDADO,
+            UsuarioAtualizacao = usuario
+        };
+
+        var agendamentoRemarcado = await agendamentoRepository.RemarcarAgendamento(agendamentoOriginal, novoAgendamento, ct);
+        return Result<AgendamentoEntity>.Ok(agendamentoRemarcado);
+    }
+
+    /// <summary>
+    /// Regras comuns a criação e remarcação: o serviço existe e pertence ao profissional,
+    /// o horário não está no passado, cabe no expediente e não conflita com outro agendamento.
+    /// Em caso de sucesso, devolve a hora de término calculada pela duração do serviço.
+    /// </summary>
+    private async Task<Result<TimeSpan>> ValidarHorarioDisponivel(
+        int idProfissional,
+        int idServico,
+        DateOnly data,
+        TimeSpan horaInicio,
+        CancellationToken ct)
+    {
+        var servico = await servicoRepository.ObterPorId(idServico, ct);
+
+        if (servico is null)
+            return Result<TimeSpan>.Falha("Serviço não encontrado.", TipoErro.NaoEncontrado);
+
+        if (servico.IdProfissional != idProfissional)
+            return Result<TimeSpan>.Falha("O serviço informado não pertence a este profissional.", TipoErro.RegraDeNegocio);
+
+        var inicioAgendamento = data.ToDateTime(TimeOnly.FromTimeSpan(horaInicio));
+        if (inicioAgendamento < DateTime.Now)
+            return Result<TimeSpan>.Falha("Não é possível agendar em uma data/horário que já passou.", TipoErro.RegraDeNegocio);
+
+        var horaFim = CalculaHoraFim(horaInicio, servico.Duracao);
+
+        var dentroDoExpediente = await agendaRepository.HorarioDentroDoExpediente(
+            idProfissional,
+            data.DayOfWeek,
+            horaInicio,
+            horaFim,
+            ct);
+
+        if (!dentroDoExpediente)
+            return Result<TimeSpan>.Falha("Horário fora do expediente do profissional.", TipoErro.Conflito);
+
+        var existeConflito = await agendamentoRepository.ExisteConflitoHorario(
+            idProfissional,
+            data,
+            horaInicio,
+            horaFim,
+            ct);
+
+        if (existeConflito)
+            return Result<TimeSpan>.Falha("Falha no agendamento, horário indisponível.", TipoErro.Conflito);
+
+        return Result<TimeSpan>.Ok(horaFim);
+    }
+
+    private static bool EstaAtivo(AgendamentoEntity agendamento)
+        => agendamento.IdSituacao is (int)TipoSituacao.AGENDADO or (int)TipoSituacao.CONFIRMADO;
+
     private static TimeSpan CalculaHoraFim(TimeSpan horaInicio, TimeSpan duracaoServico)
         => horaInicio + duracaoServico;
 }
