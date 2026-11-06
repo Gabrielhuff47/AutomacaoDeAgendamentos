@@ -8,6 +8,9 @@ namespace AutomacaoAgendamentos.Infrastructure.Repositories;
 
 public class AgendamentoRepository(AgendaDbContext context) : IAgendamentoRepository
 {
+    private const int cancelado = (int)TipoSituacao.CANCELADO;
+    private const int remarcado = (int)TipoSituacao.REMARCADO;
+    
     public async Task<AgendamentoEntity> CriarAgendamento(AgendamentoEntity agendamento)
     {
         context.AGENDAMENTO.Add(agendamento);
@@ -32,13 +35,10 @@ public class AgendamentoRepository(AgendaDbContext context) : IAgendamentoReposi
     /// Agendamentos CANCELADOS ou REMARCADOS liberam o horário e não são considerados.
     /// Um serviço pode começar exatamente quando o anterior termina (ex.: termina 10:00, próximo começa 10:00).
     /// </summary>
-    public Task<bool> ExisteConflitoHorario(int idProfissional, DateOnly data, TimeSpan horaInicio, TimeSpan horaFim, CancellationToken ct = default)
+    public async Task<bool> ExisteConflitoHorario(int idProfissional, DateOnly data, TimeSpan horaInicio, TimeSpan horaFim, CancellationToken ct = default)
     {
-        const int cancelado = (int)TipoSituacao.CANCELADO;
-        const int remarcado = (int)TipoSituacao.REMARCADO;
-
-        return context.AGENDAMENTO
-            .AsNoTracking()
+        
+        var existeConflito = await context.AGENDAMENTO
             .AnyAsync(a =>
                 a.IdProfissional == idProfissional &&
                 a.Data == data &&
@@ -46,5 +46,7 @@ public class AgendamentoRepository(AgendaDbContext context) : IAgendamentoReposi
                 a.IdSituacao != remarcado &&
                 a.HoraInicio < horaFim &&
                 a.HoraFim > horaInicio, ct);
+        
+        return existeConflito;
     }
 }

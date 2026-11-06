@@ -19,12 +19,17 @@ public class AgendaRepository(AgendaDbContext context) : IAgendaRepository
     /// período de expediente cadastrado para o profissional naquele dia da semana.
     /// O profissional pode ter mais de um período no mesmo dia (ex.: 08–12 e 13–18).
     /// </summary>
-    public Task<bool> HorarioDentroDoExpediente(int idProfissional, DayOfWeek diaSemana, TimeSpan horaInicio, TimeSpan horaFim, CancellationToken ct = default)
-        => context.AGENDA
-            .AsNoTracking()
+    public async Task<bool> HorarioDentroDoExpediente(int idProfissional, DayOfWeek diaSemana, TimeSpan horaInicio,
+        TimeSpan horaFim, CancellationToken ct = default)
+    {
+        var verificaHorarioDentroDoExpediente = await context.AGENDA
             .AnyAsync(a =>
                 a.IdProfissional == idProfissional &&
                 a.DiaSemana == diaSemana &&
                 a.HoraInicio <= horaInicio &&
                 a.HoraFim >= horaFim, ct);
+
+        return verificaHorarioDentroDoExpediente;
+    }
+
 }
