@@ -30,6 +30,20 @@ public class AgendamentoRepository(AgendaDbContext context) : IAgendamentoReposi
     }
 
     /// <summary>
+    /// Devolve os agendamentos ativos do profissional em uma data.
+    /// Agendamentos CANCELADOS ou REMARCADOS liberam o horário e não são considerados.
+    /// </summary>
+    public Task<List<AgendamentoEntity>> ObterAtivosDoDia(int idProfissional, DateOnly data, CancellationToken ct = default) =>
+        context.AGENDAMENTO
+            .AsNoTracking()
+            .Where(a =>
+                a.IdProfissional == idProfissional &&
+                a.Data == data &&
+                a.IdSituacao != cancelado &&
+                a.IdSituacao != remarcado)
+            .ToListAsync(ct);
+
+    /// <summary>
     /// Verifica se já existe algum agendamento ativo do profissional, na mesma data,
     /// que se sobreponha ao intervalo [horaInicio, horaFim).
     /// Agendamentos CANCELADOS ou REMARCADOS liberam o horário e não são considerados.

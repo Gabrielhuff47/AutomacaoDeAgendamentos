@@ -12,7 +12,7 @@ public static class AgendamentoMapper
         {
             IdProfissional = agendamentoRequest.IdProfissional,
             IdServico = agendamentoRequest.IdServico,
-            IdCliente = agendamentoRequest.IdCliente,
+            IdCliente = agendamentoRequest.IdCliente ?? 0,
             NomeCliente = agendamentoRequest.NomeCliente,
             TelefoneCliente = agendamentoRequest.TelefoneCliente,
             Data = agendamentoRequest.Data,

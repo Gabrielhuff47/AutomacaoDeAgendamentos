@@ -2,6 +2,7 @@
 using AutomacaoAgendamentosApi.DTOs.Requests;
 using AutomacaoAgendamentosApi.DTOs.Responses;
 using AutomacaoAgendamentosApi.Mapper;
+using AutomacaoAgendamentosApi.Security;
 using FastEndpoints;
 
 namespace AutomacaoAgendamentosApi.Controllers;
@@ -11,7 +12,7 @@ public class CriarAgendaEndpoint(IAgendaService agendaService) : Endpoint<Agenda
     public override void Configure()
     {
         Post("/agenda");
-        AllowAnonymous();
+        Roles(Perfis.Profissional);
         Tags("Agenda");
     }
 
@@ -23,4 +24,4 @@ public class CriarAgendaEndpoint(IAgendaService agendaService) : Endpoint<Agenda
         
         await Send.ResponseAsync(resultado.Dados!.ToResponse(), statusCode: 201, cancellation: cancellationToken);
     }
-}
+}

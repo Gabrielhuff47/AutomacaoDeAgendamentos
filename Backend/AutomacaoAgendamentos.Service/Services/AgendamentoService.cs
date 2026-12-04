@@ -9,8 +9,11 @@ namespace AutomacaoAgendamentos.Service.Services;
 public class AgendamentoService(
     IAgendamentoRepository agendamentoRepository,
     IServicoRepository servicoRepository,
-    IAgendaRepository agendaRepository) : IAgendamentoService
+    IAgendaRepository agendaRepository,
+    IClienteRepository clienteRepository) : IAgendamentoService
 {
+    private static readonly TimeSpan IntervaloEntreHorarios = TimeSpan.FromMinutes(30);
+
     public async Task<Result<AgendamentoEntity>> CriarAgendamento(AgendamentoEntity agendamentoEntity, CancellationToken ct = default)
     {
         var validacao = await ValidarHorarioDisponivel(
@@ -22,6 +25,25 @@ public class AgendamentoService(
 
         if (!validacao.Sucesso)
             return Result<AgendamentoEntity>.Falha(validacao.Mensagem, validacao.TipoErro);
+
+        var telefone = new string(agendamentoEntity.TelefoneCliente.Where(char.IsDigit).ToArray());
+        if (telefone.Length == 0)
+            return Result<AgendamentoEntity>.Falha("Informe o telefone do cliente.");
+
+        agendamentoEntity.TelefoneCliente = telefone;
+
+        if (agendamentoEntity.IdCliente <= 0)
+        {
+            var cliente = await clienteRepository.ObterPorTelefone(telefone, ct)
+                ?? await clienteRepository.CriarCliente(new ClienteEntity
+                {
+                    Nome = agendamentoEntity.NomeCliente,
+                    Telefone = telefone,
+                    UsuarioAtualizacao = agendamentoEntity.UsuarioAtualizacao
+                }, ct);
+
+            agendamentoEntity.IdCliente = cliente.IdCliente;
+        }
 
         agendamentoEntity.HoraFim = validacao.Dados;
         agendamentoEntity.IdSituacao = (int)TipoSituacao.AGENDADO;
@@ -119,6 +141,48 @@ public class AgendamentoService(
 
         var agendamentoRemarcado = await agendamentoRepository.RemarcarAgendamento(agendamentoOriginal, novoAgendamento, ct);
         return Result<AgendamentoEntity>.Ok(agendamentoRemarcado);
+    }
+
+    /// <summary>
+    /// Lista os horários de início livres de um profissional em uma data, para um serviço.
+    /// Os horários saem de 30 em 30 minutos dentro de cada período de expediente, e só entram
+    /// os que têm o serviço inteiro dentro do período, sem conflito com agendamento ativo
+    /// e sem estar no passado (mesmas regras de ValidarHorarioDisponivel).
+    /// </summary>
+    public async Task<Result<List<TimeSpan>>> ObterHorariosDisponiveis(int idProfissional, int idServico, DateOnly data, CancellationToken ct = default)
+    {
+        var servico = await servicoRepository.ObterPorId(idServico, ct);
+
+        if (servico is null)
+            return Result<List<TimeSpan>>.Falha("Serviço não encontrado.", TipoErro.NaoEncontrado);
+
+        if (servico.IdProfissional != idProfissional)
+            return Result<List<TimeSpan>>.Falha("O serviço informado não pertence a este profissional.", TipoErro.RegraDeNegocio);
+
+        var expedientes = await agendaRepository.ObterExpedienteDoDia(idProfissional, data.DayOfWeek, ct);
+        var agendamentosAtivos = await agendamentoRepository.ObterAtivosDoDia(idProfissional, data, ct);
+        var agora = DateTime.Now;
+        var horariosDisponiveis = new List<TimeSpan>();
+
+        foreach (var expediente in expedientes)
+        {
+            for (var horaInicio = expediente.HoraInicio;
+                 CalculaHoraFim(horaInicio, servico.Duracao) <= expediente.HoraFim;
+                 horaInicio += IntervaloEntreHorarios)
+            {
+                var horaFim = CalculaHoraFim(horaInicio, servico.Duracao);
+
+                if (data.ToDateTime(TimeOnly.FromTimeSpan(horaInicio)) < agora)
+                    continue;
+
+                var existeConflito = agendamentosAtivos.Any(a => a.HoraInicio < horaFim && a.HoraFim > horaInicio);
+
+                if (!existeConflito)
+                    horariosDisponiveis.Add(horaInicio);
+            }
+        }
+
+        return Result<List<TimeSpan>>.Ok(horariosDisponiveis.Distinct().OrderBy(h => h).ToList());
     }
 
     /// <summary>

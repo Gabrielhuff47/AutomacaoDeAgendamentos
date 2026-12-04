@@ -34,4 +34,11 @@ public class ServicoRepository : IServicoRepository
         => _context.SERVICO
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.IdServico == idServico, ct);
+
+    public Task<List<ServicoEntity>> ObterPorProfissional(int idProfissional, CancellationToken ct = default)
+        => _context.SERVICO
+            .AsNoTracking()
+            .Where(s => s.IdProfissional == idProfissional)
+            .OrderBy(s => s.Descricao)
+            .ToListAsync(ct);
 }

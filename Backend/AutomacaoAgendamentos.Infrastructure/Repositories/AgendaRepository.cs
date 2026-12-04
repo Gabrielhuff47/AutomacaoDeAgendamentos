@@ -32,4 +32,14 @@ public class AgendaRepository(AgendaDbContext context) : IAgendaRepository
         return verificaHorarioDentroDoExpediente;
     }
 
+    /// <summary>
+    /// Devolve os períodos de expediente do profissional em um dia da semana, em ordem de horário.
+    /// </summary>
+    public Task<List<AgendaEntity>> ObterExpedienteDoDia(int idProfissional, DayOfWeek diaSemana, CancellationToken ct = default)
+        => context.AGENDA
+            .AsNoTracking()
+            .Where(a => a.IdProfissional == idProfissional && a.DiaSemana == diaSemana)
+            .OrderBy(a => a.HoraInicio)
+            .ToListAsync(ct);
+
 }
