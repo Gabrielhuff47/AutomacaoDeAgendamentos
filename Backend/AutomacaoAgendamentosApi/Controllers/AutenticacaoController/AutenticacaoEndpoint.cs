@@ -13,13 +13,13 @@ namespace AutomacaoAgendamentosApi.Controllers.AutenticacaoControllers;
 /// Login único para profissionais e clientes. Devolve um token JWT com o perfil (role)
 /// e os ids do usuário (IdProfissional/IdEstabelecimento ou IdCliente) como claims.
 /// </summary>
-public class LoginEndpoint(
+public class AutenticacaoEndpoint(
     IAutenticacaoService autenticacaoService,
     IOptions<JwtConfiguracao> jwtOptions) : Endpoint<LoginRequest, LoginResponse>
 {
     public override void Configure()
     {
-        Post("/auth/login");
+        Post("/autenticacao");
         AllowAnonymous();
         Tags("Autenticação");
 

@@ -13,8 +13,6 @@ public class AutenticacaoService(
     IClienteRepository clienteRepository,
     ISenhaHasher senhaHasher) : IAutenticacaoService
 {
-    // Mesma mensagem para "usuário não existe" e "senha errada",
-    // para não revelar quais logins estão cadastrados.
     private const string CredenciaisInvalidas = "Usuário ou senha inválidos.";
 
     public async Task<Result<UsuarioAutenticado>> Autenticar(string login, string senha, CancellationToken ct = default)

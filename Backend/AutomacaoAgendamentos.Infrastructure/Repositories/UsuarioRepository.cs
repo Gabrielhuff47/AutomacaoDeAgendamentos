@@ -7,7 +7,6 @@ namespace AutomacaoAgendamentos.Infrastructure.Repositories;
 
 public class UsuarioRepository(AgendaDbContext context) : IUsuarioRepository
 {
-    // Sem AsNoTracking: o login pode precisar atualizar o hash da senha (migração de senha antiga).
     public Task<UsuarioEntity?> ObterPorLogin(string login, CancellationToken ct = default)
         => context.USUARIO.FirstOrDefaultAsync(u => u.Login == login, ct);
 
