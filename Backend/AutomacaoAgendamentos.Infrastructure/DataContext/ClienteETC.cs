@@ -14,7 +14,6 @@ public class ClienteETC : IEntityTypeConfiguration<ClienteEntity>
         builder.Property(x => x.IdCliente).HasColumnName("ID_CLIENTE").ValueGeneratedOnAdd();
         builder.Property(x => x.Nome).HasColumnName("NOME").HasMaxLength(60).IsUnicode(false).IsRequired();
         builder.Property(x => x.Telefone).HasColumnName("TELEFONE").HasMaxLength(20).IsUnicode(false).IsRequired();
-        builder.Property(x => x.Cpf).HasColumnName("CPF").HasMaxLength(11).IsUnicode(false);
         builder.Property(x => x.Email).HasColumnName("EMAIL").HasMaxLength(150).IsUnicode(false);
         builder.Property(x => x.IdUsuario).HasColumnName("ID_USUARIO");
         builder.Property(x => x.UsuarioAtualizacao).HasColumnName("USUARIO_ATUALIZACAO").HasMaxLength(20).IsUnicode(false);

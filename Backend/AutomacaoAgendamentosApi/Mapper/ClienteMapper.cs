@@ -13,7 +13,6 @@ public static class ClienteMapper
         {
             Nome = request.Nome.Trim(),
             Telefone = request.Telefone,
-            Cpf = string.IsNullOrWhiteSpace(request.Cpf) ? null : request.Cpf,
             Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim()
         };
     }
@@ -25,7 +24,6 @@ public static class ClienteMapper
             IdCliente = entity.IdCliente,
             Nome = entity.Nome,
             Telefone = entity.Telefone,
-            Cpf = entity.Cpf,
             Email = entity.Email,
             Login = entity.Usuario?.Login
         };

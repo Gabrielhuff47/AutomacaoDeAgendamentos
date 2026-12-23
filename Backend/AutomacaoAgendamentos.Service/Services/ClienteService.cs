@@ -42,7 +42,6 @@ public class ClienteService(
                 return Result<ClienteEntity>.Falha("Já existe uma conta cadastrada para este telefone.", TipoErro.Conflito);
 
             clienteExistente.Nome = dadosCliente.Nome;
-            clienteExistente.Cpf = dadosCliente.Cpf;
             clienteExistente.Email = dadosCliente.Email;
             clienteExistente.Usuario = usuario;
             clienteExistente.UsuarioAtualizacao = "SISTEMA";
