@@ -2,6 +2,7 @@
 using AutomacaoAgendamentosApi.DTOs.Responses;
 using AutomacaoAgendamentosApi.Extensions;
 using AutomacaoAgendamentosApi.Mapper;
+using AutomacaoAgendamentosApi.Security;
 using DefaultNamespace;
 using FastEndpoints;
 
@@ -19,21 +20,27 @@ public class CriarProfissionalEndpoint : Endpoint<ProfissionalRequest, Profissio
     public override void Configure()
     {
         Post("/profissional");
+        // TODO: depois de cadastrar o primeiro profissional administrador,
+        // trocar AllowAnonymous() por Roles(Perfis.Admin).
         AllowAnonymous();
         Tags("Profissional");
-        
+
         Description(d => d
             .Produces<ProfissionalResponse>(201)
             .ProducesProblem(400)
-            .Produces(409));
+            .ProducesProblem(409));
     }
 
     public override async Task HandleAsync(ProfissionalRequest profissionalRequest, CancellationToken ct)
     {
         var profissionalEntity = profissionalRequest.ToEntity();
-        
-        var resultado = await _profissionalService.CriarProfissional(profissionalEntity);
-        
+
+        var resultado = await _profissionalService.CriarProfissional(
+            profissionalEntity, profissionalRequest.Usuario, profissionalRequest.Senha, ct);
+
+        if (await resultado.EnviarErroSeFalhouAsync(HttpContext, ct))
+            return;
+
         await Send.ResponseAsync(resultado.Dados!.ToResponse(), statusCode: 201, cancellation: ct);
     }
 }
@@ -50,11 +57,13 @@ public class ExcluirProfissionalEndpoint : Endpoint<DeletarProfissionalRequest>
     public override void Configure()
     {
         Delete("/profissional/{IdProfissional}");
-        AllowAnonymous();
+        Roles(Perfis.Admin);
         Tags("Profissional");
 
         Description(d => d
             .Produces(204)
+            .Produces(401)
+            .Produces(403)
             .Produces(404)
             .Produces(409));
     }

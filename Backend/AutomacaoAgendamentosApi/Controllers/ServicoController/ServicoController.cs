@@ -1,6 +1,7 @@
 using AutomacaoAgendamentosApi.DTOs.Requests;
 using AutomacaoAgendamentosApi.Mapper;
 using DefaultNamespace;
+using AutomacaoAgendamentosApi.Security;
 using FastEndpoints;
 
 namespace AutomacaoAgendamentosApi.Controllers;
@@ -16,9 +17,9 @@ public class CriarServicoEndpoint : Endpoint<ServicoRequest, ServicoResponse>
     
     public override void Configure()
     {
-        Post("/serviço");
-        AllowAnonymous();
-        Tags("Serviço");
+        Post("/servicos");
+        Roles(Perfis.Profissional);
+        Tags("Servico");
         
         Description(d => d
             .Produces<ServicoResponse>(201)

@@ -12,13 +12,11 @@ public static class AgendamentoMapper
         {
             IdProfissional = agendamentoRequest.IdProfissional,
             IdServico = agendamentoRequest.IdServico,
-            IdCliente = agendamentoRequest.IdCliente,
+            IdCliente = agendamentoRequest.IdCliente ?? 0,
             NomeCliente = agendamentoRequest.NomeCliente,
             TelefoneCliente = agendamentoRequest.TelefoneCliente,
             Data = agendamentoRequest.Data,
             HoraInicio = agendamentoRequest.HoraInicio,
-            HoraFim = agendamentoRequest.HoraFim,
-            IdSituacao = agendamentoRequest.IdSituacao,
             UsuarioAtualizacao = agendamentoRequest.UsuarioAtualizacao
         };
     }
@@ -34,8 +32,8 @@ public static class AgendamentoMapper
             NomeCliente = agendamentoEntity.NomeCliente,
             TelefoneCliente = agendamentoEntity.TelefoneCliente,
             Data = agendamentoEntity.Data,
-            HoraInicio = agendamentoEntity.HoraInicio,
-            HoraFim = agendamentoEntity.HoraFim,
+            HoraInicio = agendamentoEntity.HoraInicio.ToString(@"hh\:mm\:ss"),
+            HoraFim = agendamentoEntity.HoraFim.ToString(@"hh\:mm\:ss"),
             IdSituacao = agendamentoEntity.IdSituacao,
             UsuarioAtualizacao = agendamentoEntity.UsuarioAtualizacao
         };
